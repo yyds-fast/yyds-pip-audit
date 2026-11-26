@@ -653,7 +653,8 @@ def should_exclude_dir(
     try:
         dir_abs = Path(dir_full_path).resolve()
         for p in exclude_absolute_paths:
-            if dir_abs == p or dir_abs.is_relative_to(p):
+            p_abs = Path(p).resolve()
+            if dir_abs == p_abs or dir_abs.is_relative_to(p_abs):
                 return True
     except (OSError, RuntimeError):
         return True

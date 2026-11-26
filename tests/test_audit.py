@@ -966,10 +966,14 @@ def test_write_text_atomic_permissions_and_symlink(tmp_path):
         os.umask(old_umask)
 
     mode = stat.S_IMODE(out_file.stat().st_mode)
-    assert mode == 0o644
+    if os.name != "nt":
+        assert mode == 0o644
+        os.chmod(out_file, 0o640)
+    else:
+        assert mode & stat.S_IREAD
+        assert mode & stat.S_IWRITE
 
     # Preserve custom existing permissions and symlink
-    os.chmod(out_file, 0o640)
     link_path = tmp_path / "reqs_link.txt"
     try:
         link_path.symlink_to(out_file)
@@ -979,7 +983,8 @@ def test_write_text_atomic_permissions_and_symlink(tmp_path):
     write_text_atomic(str(link_path), "click==8.1.7\n")
     assert link_path.is_symlink()
     assert out_file.read_text(encoding="utf-8") == "click==8.1.7\n"
-    assert stat.S_IMODE(out_file.stat().st_mode) == 0o640
+    if os.name != "nt":
+        assert stat.S_IMODE(out_file.stat().st_mode) == 0o640
 
 
 def test_cross_venv_resolution_and_cli_config_options(tmp_path):
