@@ -51,7 +51,11 @@ version = { attr = "yyds_pip_audit.__version__.__version__" }
 [tool.setuptools.packages.find]
 include = ["yyds_pip_audit*"]
 
+[tool.setuptools.package-data]
+yyds_pip_audit = ["py.typed"]
+
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.yyds-pip-audit]

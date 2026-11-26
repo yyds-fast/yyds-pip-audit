@@ -8,7 +8,7 @@ It also supports checking your code imports against an existing `requirements.tx
 
 ## ✨ Features
 
-- **AST Parsing**: Statically parses `.py` files using the Python Abstract Syntax Tree (AST) without executing target code. Files larger than 2 MiB are skipped with a warning.
+- **AST Parsing**: Statically parses `.py` files using the Python Abstract Syntax Tree (AST) without executing target code. Automatically skips `if TYPE_CHECKING:` blocks by default (configurable via `--include-type-checking`), and warns on files larger than 2 MiB.
 - **Dynamic Import Scanning**: Detects static string imports through `importlib.import_module()`, `__import__()`, and aliased import helpers.
 - **Smart PyPI Mapping**: Scans package metadata in your active python environment. Supports precise mapping of namespace packages (e.g. `google.cloud.storage` maps to `google-cloud-storage` and is displayed as such under `Import Name` instead of a vague `google`).
 - **Local Package Detection**: Understands flat projects, script-local modules, and the common `src/` package layout. Additional import roots can be configured explicitly.
@@ -16,7 +16,8 @@ It also supports checking your code imports against an existing `requirements.tx
 - **Auto `.gitignore` Integration**: Honors root and nested `.gitignore` files with Git-compatible wildmatch, anchoring, directory, and negation rules through `pathspec`.
 - **`pyproject.toml` Support**: Reads configuration settings from `[tool.yyds-pip-audit]` section in `pyproject.toml`.
 - **Multiple Formats**: Outputs audit results as a beautiful terminal table, standard `requirements.txt` format, or `JSON` format.
-- **Industrial Requirements Checking**: Offers a `--check` flag to scan and compare against a requirements file, revealing missing and unused dependencies. Supports recursive requirements (`-r`), editable requirements (`-e`), PEP 508 direct references (`requests @ https://...`), egg fragments in Git/VCS URLs (`#egg=name`), and environment markers.
+- **Industrial Requirements Checking**: Offers a `--check` flag to scan and compare against `requirements.txt` or `pyproject.toml` (PEP 621 / Poetry), revealing missing and unused dependencies. Supports recursive requirements (`-r`), editable requirements (`-e`), PEP 508 direct references (`requests @ https://...`), egg fragments with extras (`#egg=name[extra]`), inline pip options, and environment markers.
+- **Cross-Environment Support**: Supports `--venv` (and automatic `<project>/.venv` discovery) so global `pipx` / `uvx` installations resolve packages installed in the target project's virtual environment.
 - **PEP 503 Normalization**: Adheres to PyPI standard normalization for package names comparison.
 - **CI-friendly Checks**: `--fail-on` can turn missing or unreferenced dependency findings into a non-zero process exit code.
 - **Safe Requirements Export**: Unresolved import-to-package guesses are reported but excluded from requirements output unless explicitly enabled.
@@ -65,12 +66,13 @@ yyds-pip-audit -f requirements -o requirements.txt
 yyds-pip-audit -f json -o dependencies.json
 ```
 
-### 3. Check Against Requirements File
+### 3. Check Against Requirements or pyproject.toml
 
-Check if the codebase imports any package not registered in requirements, or if the requirements file has packages never imported:
+Check if the codebase imports any package not registered in `requirements.txt` or `pyproject.toml`, or if declared dependencies are never imported:
 
 ```bash
 yyds-pip-audit --check requirements.txt
+yyds-pip-audit --check pyproject.toml
 
 # Fail CI when imported packages are missing from requirements
 yyds-pip-audit --check requirements.txt --fail-on missing
@@ -105,6 +107,8 @@ You can write configuration options directly in your project's `pyproject.toml` 
 [tool.yyds-pip-audit]
 exclude = ["build_assets", "custom_dir"]
 source_roots = ["src"]
+venv = ".venv"
+check = "pyproject.toml"
 format = "json"
 output = "audit_report.json"
 fail_on = "missing"
@@ -127,11 +131,14 @@ Options:
                                   Output format: text (colored table), requirements (standard), json (JSON data) [default: text]
   -e, --exclude TEXT              Extra directory names to exclude (can be specified multiple times)
   --source-root TEXT              Project import root used to identify local packages
-  -c, --check PATH                Compare against an existing requirements file to detect missing or unused packages
+  --venv PATH                     Target virtual environment or Python interpreter used to resolve installed packages
+  -c, --check PATH                Compare against an existing requirements.txt or pyproject.toml file
   --fail-on [none|missing|unused|any]
                                   Return exit code 1 for selected comparison findings
   --include-unresolved / --skip-unresolved
                                   Include or skip unverified package guesses
+  --include-type-checking / --skip-type-checking
+                                  Include or skip imports inside `if TYPE_CHECKING:` blocks
   --evaluate-markers / --ignore-markers
                                   Select whether environment markers are evaluated
   --version                       Show the version and exit.

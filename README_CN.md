@@ -8,7 +8,7 @@
 
 ## ✨ 特性
 
-- **精准解析**：使用 AST 静态解析且不会执行目标代码；超过 2 MiB 的文件会跳过并给出告警。
+- **精准解析**：使用 AST 静态解析且不会执行目标代码；默认自动忽略 `if TYPE_CHECKING:` 静态类型块（可通过 `--include-type-checking` 开启），超过 2 MiB 的文件会跳过并给出告警。
 - **动态导入检测**：支持 `importlib.import_module()`、`__import__()` 及其别名形式的静态字符串导入。
 - **智能映射**：自动扫描当前虚拟环境的包元数据，支持精准映射命名空间包（例如 `google.cloud.storage` 会被解析并精准显示为 `google.cloud.storage` 而非模糊的 `google`）。
 - **本地包识别**：支持平铺布局、脚本同目录模块以及常见的 `src/` 布局，也可显式配置多个导入根目录。
@@ -16,7 +16,8 @@
 - **`.gitignore` 自动加载集成**：通过 `pathspec` 支持根目录和嵌套 `.gitignore` 的 Git 风格通配、锚定、目录和否定规则。
 - **配置文件配置支持**：支持从 `pyproject.toml` 的 `[tool.yyds-pip-audit]` 部分读取排除路径、输出格式及保存路径。
 - **格式灵活**：支持输出为终端着色表格、标准的 `requirements.txt` 格式，或输出为易于集成的 `JSON` 格式。
-- **工业级依赖对比审计**：通过 `--check` 选项对比 `requirements.txt` 审计缺失和未使用依赖。支持递归要求文件（`-r`）、可编辑模式（`-e`）、PEP 508 直接引用（`pkg @ url`）、VCS 依赖末尾的 `#egg=` 命名提取以及环境标记（`;`）过滤。
+- **工业级依赖对比审计**：通过 `--check` 选项对比 `requirements.txt` 或 `pyproject.toml`（PEP 621 / Poetry）审计缺失和未使用依赖。支持递归要求文件（`-r`）、可编辑模式（`-e`）、PEP 508 直接引用（`pkg @ url`）、带 extras 的 `#egg=name[extra]` 提取、行内 pip 选项以及环境标记（`;`）过滤。
+- **跨虚拟环境解析**：支持 `--venv` 指定目标虚拟环境（并自动识别项目内 `.venv`），使用 `pipx` / `uvx` 全局安装时也能精准解析业务项目依赖版本。
 - **PEP 503 包名规范化**：依据 PyPI PEP 503 标准规范化包名比对，确保匹配万无一失。
 - **CI 门禁**：可通过 `--fail-on` 在发现缺失或未检测到直接引用的依赖时返回非零退出码。
 - **安全导出**：无法验证的 import/PyPI 同名猜测默认不会写入 requirements，需显式确认后导出。
@@ -67,10 +68,11 @@ yyds-pip-audit -f json -o deps.json
 
 ### 3. 依赖文件对比审计 (Check)
 
-对比已有的 `requirements.txt`，检查是否存在代码里导入了但依赖文件未记录（缺失），或者依赖文件里有但代码里未实际导入（未使用）的情况：
+对比已有的 `requirements.txt` 或 `pyproject.toml`，检查是否存在代码里导入了但依赖文件未记录（缺失），或者依赖文件里有但代码里未实际导入（未使用）的情况：
 
 ```bash
 yyds-pip-audit --check requirements.txt
+yyds-pip-audit --check pyproject.toml
 
 # 缺少依赖时让 CI 失败
 yyds-pip-audit --check requirements.txt --fail-on missing
@@ -105,6 +107,8 @@ yyds-pip-audit --source-root backend/src --source-root packages/shared
 [tool.yyds-pip-audit]
 exclude = ["build_assets", "custom_dir"]
 source_roots = ["src"]
+venv = ".venv"
+check = "pyproject.toml"
 format = "json"
 output = "audit_report.json"
 fail_on = "missing"
@@ -127,11 +131,14 @@ Options:
                                   依赖输出的格式: text (终端表格), requirements (标准依赖), json (JSON 数据) [default: text]
   -e, --exclude TEXT              要忽略的额外目录名称 (可多次指定)
   --source-root TEXT              用于识别本地包的项目导入根目录
-  -c, --check PATH                审计对比指定的 requirements 文件，分析缺失和多余依赖
+  --venv PATH                     指定用于解析已安装包的目标虚拟环境或 Python 解释器路径
+  -c, --check PATH                审计对比指定的 requirements.txt 或 pyproject.toml 文件，分析缺失和多余依赖
   --fail-on [none|missing|unused|any]
                                   对指定的审计问题返回退出码 1
   --include-unresolved / --skip-unresolved
                                   包含或跳过未经验证的包名猜测
+  --include-type-checking / --skip-type-checking
+                                  包含或跳过 `if TYPE_CHECKING:` 块内的类型检查导入
   --evaluate-markers / --ignore-markers
                                   选择是否按当前解释器计算环境标记
   --version                       显示版本并退出。
